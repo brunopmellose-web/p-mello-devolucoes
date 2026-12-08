@@ -6,11 +6,15 @@ import './App.css'
 const motivos = [
   'Insucesso na entrega',
   'Cliente recusou',
+  'Mudança de endereço',
+  'Erro de triagem - Cidade errada',
   'Endereço incorreto ou incompleto',
   'Pacote avariado',
   'Solicitação da operação',
   'Outro',
 ]
+
+const minimoOcorrencias = (motivo) => ['Insucesso na entrega', 'Endereço incorreto ou incompleto', 'Outro'].includes(motivo) ? 3 : 1
 
 const formatarData = (data) => {
   if (!data) return 'Não informado'
@@ -242,6 +246,7 @@ function App() {
   // CAMPOS DO PACOTE QUE ESTÁ SENDO ADICIONADO À TAREFA
   const [codigo, setCodigo] = useState('')
   const [motivo, setMotivo] = useState('')
+  const [ocorrencias, setOcorrencias] = useState('')
   const [detalhes, setDetalhes] = useState('')
 
   // PACOTES QUE FORMARÃO A TAREFA
@@ -450,6 +455,7 @@ function App() {
         entregador_id,
         motivo,
         detalhes_motivo,
+        quantidade_ocorrencias,
         status,
         criado_em,
         recebido_por,
@@ -915,6 +921,11 @@ function App() {
       return
     }
 
+    if (!Number.isInteger(Number(ocorrencias)) || Number(ocorrencias) < minimoOcorrencias(motivo) || Number(ocorrencias) > 2147483647) {
+      setErro(`Informe pelo menos ${minimoOcorrencias(motivo)} ocorrência(s) válida(s) para este pacote.`)
+      return
+    }
+
     if (motivo === 'Outro' && !detalhes.trim()) {
       setErro('Explique o motivo da devolução.')
       return
@@ -941,11 +952,13 @@ function App() {
         codigo_rastreio: codigoNormalizado,
         motivo,
         detalhes_motivo: motivo === 'Outro' ? detalhes.trim() : null,
+        quantidade_ocorrencias: Number(ocorrencias),
       },
     ])
 
     setCodigo('')
     setMotivo('')
+    setOcorrencias('')
     setDetalhes('')
     setSucesso('Pacote adicionado à tarefa. Você pode incluir outros pacotes.')
   }
@@ -970,13 +983,18 @@ function App() {
     let pacotesParaEnviar = [...pacotesTarefa]
 
     // Se houver um pacote preenchido no formulário, ele também entra na tarefa.
-    if (codigo.trim() || motivo || detalhes.trim()) {
+    if (codigo.trim() || motivo || detalhes.trim() || ocorrencias) {
       if (!codigo.trim() || !motivo) {
         setErro('Complete o código e o motivo do pacote atual ou adicione-o à lista antes de criar a tarefa.')
         return
       }
 
-      if (motivo === 'Outro' && !detalhes.trim()) {
+      if (!Number.isInteger(Number(ocorrencias)) || Number(ocorrencias) < minimoOcorrencias(motivo) || Number(ocorrencias) > 2147483647) {
+      setErro(`Informe pelo menos ${minimoOcorrencias(motivo)} ocorrência(s) válida(s) para este pacote.`)
+      return
+    }
+
+    if (motivo === 'Outro' && !detalhes.trim()) {
         setErro('Explique o motivo da devolução.')
         return
       }
@@ -1000,6 +1018,7 @@ function App() {
         codigo_rastreio: codigoNormalizado,
         motivo,
         detalhes_motivo: motivo === 'Outro' ? detalhes.trim() : null,
+        quantidade_ocorrencias: Number(ocorrencias),
       })
     }
 
@@ -1042,6 +1061,7 @@ function App() {
       setPacotesTarefa([])
       setCodigo('')
       setMotivo('')
+    setOcorrencias('')
       setDetalhes('')
 
       setSucesso(
@@ -1542,7 +1562,7 @@ function App() {
                           <span>
                             {nomesCidades[item.cidade_id] || 'Cidade não identificada'}
                             {' · '}
-                            {item.motivo}
+                            {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}
                           </span>
                           {item.tarefa_id && (
                             <small>
@@ -1729,6 +1749,9 @@ function App() {
                     ))}
                   </select>
 
+                  <label htmlFor="ocorrencias">Quantidade de ocorrências</label>
+                  <input id="ocorrencias" type="number" min="1" max="2147483647" step="1" value={ocorrencias} onChange={(e) => setOcorrencias(e.target.value)} placeholder="Informe a quantidade" />
+                  {motivo && <p role="status" style={{ color: Number.isInteger(Number(ocorrencias)) && Number(ocorrencias) >= minimoOcorrencias(motivo) && Number(ocorrencias) <= 2147483647 ? '#22c55e' : '#ffd400' }}>{ocorrencias || 0} de {minimoOcorrencias(motivo)} ocorrências — {Number.isInteger(Number(ocorrencias)) && Number(ocorrencias) >= minimoOcorrencias(motivo) && Number(ocorrencias) <= 2147483647 ? 'Pacote apto para devolução' : 'Devolução não permitida'}</p>}
                   {motivo === 'Outro' && (
                     <>
                       <label htmlFor="detalhes">Descreva o motivo</label>
@@ -1799,7 +1822,7 @@ function App() {
                             <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>
                               {item.codigo_rastreio}
                             </strong>
-                            <small style={{ color: '#aaa' }}>{item.motivo}</small>
+                            <small style={{ color: '#aaa' }}>{item.motivo} — {item.quantidade_ocorrencias} ocorrência(s)</small>
                             {item.detalhes_motivo && (
                               <small style={{ display: 'block', color: '#aaa' }}>
                                 {item.detalhes_motivo}
@@ -1973,7 +1996,7 @@ function App() {
                         </span>
                         <span>
                           <small>Motivo</small>
-                          {item.motivo}
+                          {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}
                         </span>
                         <span>
                           <small>Registrado em</small>
