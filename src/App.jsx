@@ -232,6 +232,9 @@ function App() {
   const [pendentes, setPendentes] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [buscaUsuario, setBuscaUsuario] = useState('')
+  const [filtroCidadeUsuario, setFiltroCidadeUsuario] = useState('todas')
+  const [paginaUsuarios, setPaginaUsuarios] = useState(1)
+  useEffect(() => { setPaginaUsuarios(1) }, [buscaUsuario, filtroCidadeUsuario])
   const [filtroPerfilUsuario, setFiltroPerfilUsuario] = useState('todos')
   const [filtroSituacaoUsuario, setFiltroSituacaoUsuario] = useState('todos')
   const [dataInicialUsuario, setDataInicialUsuario] = useState('')
@@ -516,7 +519,7 @@ function App() {
   const carregarUsuarios = useCallback(async () => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, nome, perfil, ativo, criado_em')
+      .select('id, nome, perfil, ativo, criado_em, cidade_id')
       .order('criado_em', { ascending: false })
 
     if (error) {
@@ -2143,13 +2146,14 @@ function App() {
                   .trim()
                   .toLowerCase()
 
+              const nomeCidadeUsuario = item => cidades.find(c => String(c.id) === String(item.cidade_id))?.nome || 'Não informada'
               const usuariosFiltrados = usuarios.filter((item) => {
                 const termo = normalizarUsuario(buscaUsuario)
 
                 const correspondeBusca =
                   !termo ||
                   normalizarUsuario(item.nome).includes(termo) ||
-                  normalizarUsuario(item.id).includes(termo)
+                  normalizarUsuario(item.id).includes(termo) || normalizarUsuario(nomeCidadeUsuario(item)).includes(termo)
 
                 const correspondePerfil =
                   filtroPerfilUsuario === 'todos' ||
@@ -2176,8 +2180,10 @@ function App() {
                     (!dataInicialUsuario || diaCadastro >= dataInicialUsuario) &&
                     (!dataFinalUsuario || diaCadastro <= dataFinalUsuario))
 
-                return correspondeBusca && correspondePerfil && correspondeSituacao && correspondeData
-              })
+                return correspondeBusca && correspondePerfil && correspondeSituacao && correspondeData && (filtroCidadeUsuario === 'todas' || String(item.cidade_id) === filtroCidadeUsuario)
+              }).sort((a,b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
+              const totalPaginasUsuarios = Math.max(1, Math.ceil(usuariosFiltrados.length / 15))
+              const paginaVisivelUsuarios = Math.min(paginaUsuarios, totalPaginasUsuarios)
 
               return (
                 <>
@@ -2294,15 +2300,19 @@ function App() {
                         type="search"
                         style={{ gridColumn: '1 / -1', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                         aria-label="Buscar usuário"
-                        placeholder="Buscar por nome ou ID"
+                        placeholder="Buscar por nome, cidade ou ID"
                         value={buscaUsuario}
                         onChange={(e) => setBuscaUsuario(e.target.value)}
                       />
 
+                      <select aria-label="Filtrar por cidade" value={filtroCidadeUsuario} onChange={e => {setFiltroCidadeUsuario(e.target.value);setPaginaUsuarios(1)}}>
+                        <option value="todas">Todas as cidades</option>
+                        {cidades.map(c => <option key={c.id} value={String(c.id)}>{c.nome}</option>)}
+                      </select>
                       <select
                         aria-label="Filtrar por perfil"
                         value={filtroPerfilUsuario}
-                        onChange={(e) => setFiltroPerfilUsuario(e.target.value)}
+                        onChange={(e) => {setFiltroPerfilUsuario(e.target.value);setPaginaUsuarios(1)}}
                       >
                         <option value="todos">Todos os perfis</option>
                         <option value="admin">Administrador</option>
@@ -2313,7 +2323,7 @@ function App() {
                       <select
                         aria-label="Filtrar por situação"
                         value={filtroSituacaoUsuario}
-                        onChange={(e) => setFiltroSituacaoUsuario(e.target.value)}
+                        onChange={(e) => {setFiltroSituacaoUsuario(e.target.value);setPaginaUsuarios(1)}}
                       >
                         <option value="todos">Todas as situações</option>
                         <option value="ativo">Ativos</option>
@@ -2340,6 +2350,8 @@ function App() {
                       <button type="button" className="refresh-button" style={{ gridColumn: '1 / -1', justifySelf: 'end' }}
                         onClick={() => {
                           setBuscaUsuario('')
+                          setFiltroCidadeUsuario('todas')
+                          setPaginaUsuarios(1)
                           setFiltroPerfilUsuario('todos')
                           setFiltroSituacaoUsuario('todos')
                           setDataInicialUsuario('')
@@ -2357,60 +2369,31 @@ function App() {
                         Nenhum usuário encontrado com esses filtros. Se houver erro de permissão, confira as políticas de leitura da tabela profiles no Supabase.
                       </p>
                     ) : (
-                      usuariosFiltrados.map((item) => {
-                        const pendente = idsPendentes.has(item.id)
-                        const situacao = pendente
-                          ? 'Pendente'
-                          : item.ativo
-                            ? 'Ativo'
-                            : 'Suspenso'
-
-                        const perfilTexto =
-                          item.perfil === 'admin'
-                            ? 'Administrador'
-                            : item.perfil === 'base'
-                              ? 'Equipe da base'
-                              : 'Entregador'
-
-                        return (
-                          <article className="action-card" key={item.id}>
-                            <span className="action-icon">
-                              {item.ativo ? '✓' : pendente ? '!' : '⏸'}
-                            </span>
-
-                            <span className="action-text">
-                              <strong>{item.nome || 'Usuário sem nome'}</strong>
-                              <small>Perfil: {perfilTexto}</small>
-                              <small>Situação: {situacao}</small>
-                              <small>Cadastrado em: {formatarData(item.criado_em)}</small>
-
-                              {ehAdmin && item.id !== usuario.id && !pendente && (
-                                <button
-                                  type="button"
-                                  className={item.ativo ? 'logout' : 'login-button'}
-                                  title={item.ativo ? 'Suspender conta' : 'Reativar conta'}
-                                  aria-label={item.ativo ? 'Suspender conta' : 'Reativar conta'}
-                                  disabled={alterandoStatusId !== null}
-                                  onClick={() => alterarStatusUsuario(item)}
-                                  style={{
-                                    width: 'auto',
-                                    minWidth: '150px',
-                                    marginTop: '12px',
-                                    borderColor: item.ativo ? '#dc5555' : '#ffd400',
-                                    color: item.ativo ? '#ff7777' : '#111',
-                                  }}
-                                >
-                                  {alterandoStatusId === item.id
-                                    ? 'Processando...'
-                                    : item.ativo
-                                      ? '⏸ Suspender conta'
-                                      : '▶ Ativar conta'}
-                                </button>
-                              )}
-                            </span>
-                          </article>
-                        )
-                      })
+                      <>
+                        <div style={{overflowX:'auto',width:'100%',border:'1px solid #343940',borderRadius:12}}>
+                          <table style={{width:'100%',minWidth:650,borderCollapse:'collapse',textAlign:'left',fontSize:13}}>
+                            <thead style={{background:'#252a30',color:'#aaa'}}><tr>{['Usuário','Cidade','Perfil','Situação','Cadastro','Ações'].map(h => <th key={h} scope="col" style={{padding:'12px 10px'}}>{h}</th>)}</tr></thead>
+                            <tbody>{usuariosFiltrados.slice((paginaVisivelUsuarios-1)*15,paginaVisivelUsuarios*15).map(item => {
+                              const pendente = idsPendentes.has(item.id)
+                              const situacao = pendente ? 'Pendente' : item.ativo ? 'Ativo' : 'Suspenso'
+                              const perfilTexto = item.perfil === 'admin' ? 'Administrador' : item.perfil === 'base' ? 'Equipe da base' : 'Entregador'
+                              const iniciais = (item.nome || '?').trim().split(/\s+/).slice(0,2).map(n => n[0]).join('').toUpperCase()
+                              return <tr key={item.id} style={{borderTop:'1px solid #343940'}}>
+                                <td style={{padding:'12px 10px'}}><div style={{display:'flex',alignItems:'center',gap:10}}><span style={{background:'#37321b',color:'#ffd400',borderRadius:'50%',width:34,height:34,display:'grid',placeItems:'center',flexShrink:0}}>{iniciais}</span><strong>{item.nome || 'Usuário sem nome'}</strong></div></td>
+                                <td style={{padding:10,color:'#ffd400'}}>{nomeCidadeUsuario(item)}</td>
+                                <td style={{padding:10}}>{perfilTexto}</td>
+                                <td style={{padding:10,color:pendente?'#ffd400':item.ativo?'#22c55e':'#ff7777',whiteSpace:'nowrap'}}>● {situacao}</td>
+                                <td style={{padding:10,color:'#aaa'}}>{formatarData(item.criado_em)}</td>
+                                <td style={{padding:10}}>{ehAdmin && item.id !== usuario.id && !pendente ? <details><summary aria-label={'Ações de '+item.nome} style={{cursor:'pointer',fontSize:20,listStyle:'none'}}>⋮</summary><button type="button" className="refresh-button" disabled={alterandoStatusId !== null} onClick={() => alterarStatusUsuario(item)} style={{color:item.ativo?'#ff7777':'#ffd400',whiteSpace:'nowrap'}}>{alterandoStatusId === item.id ? 'Processando...' : item.ativo ? 'Suspender conta' : 'Ativar conta'}</button></details> : '—'}</td>
+                              </tr>
+                            })}</tbody>
+                          </table>
+                        </div>
+                        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap',marginTop:14}}>
+                          <small>Exibindo {(paginaVisivelUsuarios-1)*15+1}–{Math.min(paginaVisivelUsuarios*15,usuariosFiltrados.length)} de {usuariosFiltrados.length} usuários</small>
+                          <div style={{display:'flex',alignItems:'center',gap:10}}><button type="button" className="refresh-button" disabled={paginaVisivelUsuarios<=1} onClick={() => setPaginaUsuarios(paginaVisivelUsuarios-1)}>Anterior</button><small>{paginaVisivelUsuarios} / {totalPaginasUsuarios}</small><button type="button" className="refresh-button" disabled={paginaVisivelUsuarios>=totalPaginasUsuarios} onClick={() => setPaginaUsuarios(paginaVisivelUsuarios+1)}>Próxima</button></div>
+                        </div>
+                      </>
                     )}
                   </section>
                 </>
