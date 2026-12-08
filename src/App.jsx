@@ -202,6 +202,8 @@ function App() {
   const [buscaUsuario, setBuscaUsuario] = useState('')
   const [filtroPerfilUsuario, setFiltroPerfilUsuario] = useState('todos')
   const [filtroSituacaoUsuario, setFiltroSituacaoUsuario] = useState('todos')
+  const [dataInicialUsuario, setDataInicialUsuario] = useState('')
+  const [dataFinalUsuario, setDataFinalUsuario] = useState('')
   const [perfisEscolhidos, setPerfisEscolhidos] = useState({})
   const [nomesEntregadores, setNomesEntregadores] = useState({})
   const [recebendoId, setRecebendoId] = useState(null)
@@ -2064,7 +2066,18 @@ function App() {
                   filtroSituacaoUsuario === 'todos' ||
                   situacao === filtroSituacaoUsuario
 
-                return correspondeBusca && correspondePerfil && correspondeSituacao
+                const dataCadastro = new Date(item.criado_em)
+                const dataValida = item.criado_em && !Number.isNaN(dataCadastro.getTime())
+                const diaCadastro = dataValida
+                  ? [dataCadastro.getFullYear(), String(dataCadastro.getMonth() + 1).padStart(2, '0'), String(dataCadastro.getDate()).padStart(2, '0')].join('-')
+                  : ''
+                const correspondeData =
+                  (!dataInicialUsuario && !dataFinalUsuario) ||
+                  (diaCadastro &&
+                    (!dataInicialUsuario || diaCadastro >= dataInicialUsuario) &&
+                    (!dataFinalUsuario || diaCadastro <= dataFinalUsuario))
+
+                return correspondeBusca && correspondePerfil && correspondeSituacao && correspondeData
               })
 
               return (
@@ -2177,8 +2190,10 @@ function App() {
                       <span className="notice">{usuariosFiltrados.length} registro(s)</span>
                     </div>
 
-                    <div className="filters">
+                    <div className="filters" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '12px', marginBottom: '18px', alignItems: 'end' }}>
                       <input
+                        type="search"
+                        style={{ gridColumn: '1 / -1', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                         aria-label="Buscar usuário"
                         placeholder="Buscar por nome ou ID"
                         value={buscaUsuario}
@@ -2206,6 +2221,36 @@ function App() {
                         <option value="pendente">Pendentes</option>
                         <option value="suspenso">Suspensos</option>
                       </select>
+
+                      <label style={{ display: 'grid', gap: '6px', textAlign: 'left' }}>
+                        Data inicial
+                        <input type="date" aria-label="Data inicial de cadastro"
+                          value={dataInicialUsuario} max={dataFinalUsuario || undefined}
+                          onChange={(e) => setDataInicialUsuario(e.target.value)}
+                          style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: '46px', padding: '10px 14px', border: '1px solid #41454b', borderRadius: '10px', background: '#15191d', color: '#f5f5f5', colorScheme: 'dark' }}
+                        />
+                      </label>
+                      <label style={{ display: 'grid', gap: '6px', textAlign: 'left' }}>
+                        Data final
+                        <input type="date" aria-label="Data final de cadastro"
+                          value={dataFinalUsuario} min={dataInicialUsuario || undefined}
+                          onChange={(e) => setDataFinalUsuario(e.target.value)}
+                          style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: '46px', padding: '10px 14px', border: '1px solid #41454b', borderRadius: '10px', background: '#15191d', color: '#f5f5f5', colorScheme: 'dark' }}
+                        />
+                      </label>
+                      <button type="button" className="refresh-button" style={{ gridColumn: '1 / -1', justifySelf: 'end' }}
+                        onClick={() => {
+                          setBuscaUsuario('')
+                          setFiltroPerfilUsuario('todos')
+                          setFiltroSituacaoUsuario('todos')
+                          setDataInicialUsuario('')
+                          setDataFinalUsuario('')
+                        }}>
+                        Limpar filtros
+                      </button>
+                      {dataInicialUsuario && dataFinalUsuario && dataInicialUsuario > dataFinalUsuario && (
+                        <p className="error-message" style={{ gridColumn: '1 / -1' }}>A data inicial deve ser anterior ou igual à data final.</p>
+                      )}
                     </div>
 
                     {usuariosFiltrados.length === 0 ? (
