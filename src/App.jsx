@@ -179,6 +179,34 @@ function DistribuicaoMotivos({ dados }) {
   )
 }
 
+function correspondePeriodo(data, periodo) {
+  if (!periodo.inicio && !periodo.fim) return true
+  if (!data) return false
+  const d = new Date(data)
+  if (Number.isNaN(d.getTime())) return false
+  const dia = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  return (!periodo.inicio || dia >= periodo.inicio) && (!periodo.fim || dia <= periodo.fim)
+}
+
+function FiltroPeriodo({ periodo, onChange }) {
+  const estilo = { width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: '46px', padding: '10px 14px', border: '1px solid #41454b', borderRadius: '10px', background: '#15191d', color: '#f5f5f5', colorScheme: 'dark' }
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '12px', alignItems: 'end', margin: '12px 0 18px' }}>
+      <p className="notice" style={{ gridColumn: '1 / -1', margin: 0 }}>Período de registro das devoluções</p>
+      <label style={{ display: 'grid', gap: '6px', textAlign: 'left' }}>
+        Data inicial
+        <input type="date" style={estilo} value={periodo.inicio} max={periodo.fim || undefined} onChange={(e) => onChange({ ...periodo, inicio: e.target.value })} />
+      </label>
+      <label style={{ display: 'grid', gap: '6px', textAlign: 'left' }}>
+        Data final
+        <input type="date" style={estilo} value={periodo.fim} min={periodo.inicio || undefined} onChange={(e) => onChange({ ...periodo, fim: e.target.value })} />
+      </label>
+      <button type="button" className="refresh-button" onClick={() => onChange({ inicio: '', fim: '' })}>Limpar datas</button>
+      {periodo.inicio && periodo.fim && periodo.inicio > periodo.fim && <p className="error-message" style={{ gridColumn: '1 / -1' }}>A data inicial deve ser anterior ou igual à data final.</p>}
+    </div>
+  )
+}
+
 function App() {
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -222,6 +250,13 @@ function App() {
   const [senhaNova, setSenhaNova] = useState('')
   const [sessaoRecuperacao, setSessaoRecuperacao] = useState(false)
   const [paginaAtiva, setPaginaAtiva] = useState('inicio')
+  const [periodos, setPeriodos] = useState({
+    inicio: { inicio: '', fim: '' },
+    central: { inicio: '', fim: '' },
+    historico: { inicio: '', fim: '' },
+    relatorios: { inicio: '', fim: '' },
+  })
+  const alterarPeriodo = (pagina, periodo) => setPeriodos((anterior) => ({ ...anterior, [pagina]: periodo }))
 
   const [busca, setBusca] = useState('')
   const [filtroStatus, setFiltroStatus] = useState('todos')
@@ -1026,13 +1061,15 @@ function App() {
     [cidades]
   )
 
-  const totalDevolucoes = devolucoes.length
+  const periodoIndicadores = paginaAtiva === 'relatorios' ? periodos.relatorios : periodos.inicio
+  const devolucoesPeriodo = useMemo(() => devolucoes.filter((item) => correspondePeriodo(item.criado_em, periodoIndicadores)), [devolucoes, periodoIndicadores])
+  const totalDevolucoes = devolucoesPeriodo.length
 
-  const aguardandoRecebimento = devolucoes.filter(
+  const aguardandoRecebimento = devolucoesPeriodo.filter(
     (item) => item.status !== 'recebido'
   ).length
 
-  const recebidas = devolucoes.filter(
+  const recebidas = devolucoesPeriodo.filter(
     (item) => item.status === 'recebido'
   ).length
 
@@ -1077,7 +1114,7 @@ function App() {
         correspondeBusca &&
         correspondeStatus &&
         correspondeCidade &&
-        correspondeMotivo
+        correspondeMotivo && correspondePeriodo(item.criado_em, periodos.historico)
       )
     })
   }, [
@@ -1086,6 +1123,7 @@ function App() {
     filtroStatus,
     filtroCidade,
     filtroMotivo,
+    periodos.historico,
     nomesEntregadores,
     nomesCidades,
   ])
@@ -1124,13 +1162,14 @@ function App() {
         filtroMotivoCentral === 'todos' ||
         motivoItem === normalizar(filtroMotivoCentral)
 
-      return correspondeBusca && correspondeCidade && correspondeMotivo
+      return correspondeBusca && correspondeCidade && correspondeMotivo && correspondePeriodo(item.criado_em, periodos.central)
     })
   }, [
     devolucoes,
     buscaCentral,
     filtroCidadeCentral,
     filtroMotivoCentral,
+    periodos.central,
     nomesEntregadores,
     nomesCidades,
   ])
@@ -1149,7 +1188,7 @@ function App() {
       }
     })
 
-    devolucoes.forEach((item) => {
+    devolucoesPeriodo.forEach((item) => {
       const id = item.cidade_id
 
       if (!contagem[id]) {
@@ -1181,18 +1220,18 @@ function App() {
             : 0,
       }))
       .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome))
-  }, [devolucoes, cidades])
+  }, [devolucoesPeriodo, cidades])
 
   const dadosPorMotivo = useMemo(() => {
     const contagem = {}
 
-    devolucoes.forEach((item) => {
+    devolucoesPeriodo.forEach((item) => {
       const motivoItem = item.motivo || 'Não informado'
       contagem[motivoItem] = (contagem[motivoItem] || 0) + 1
     })
 
     return Object.entries(contagem).sort((a, b) => b[1] - a[1])
-  }, [devolucoes])
+  }, [devolucoesPeriodo])
 
   if (carregando) {
     return (
@@ -1434,6 +1473,10 @@ function App() {
                   </button>
                 </section>
 
+                <section className="content-panel">
+                  <FiltroPeriodo periodo={periodos.inicio} onChange={(periodo) => alterarPeriodo('inicio', periodo)} />
+                </section>
+
                 <section className="dashboard-cards">
                   <article className="metric-card">
                     <span className="metric-label">Total de devoluções</span>
@@ -1489,10 +1532,10 @@ function App() {
                     </button>
                   </div>
 
-                  {devolucoes.length === 0 ? (
+                  {devolucoesPeriodo.length === 0 ? (
                     <p className="notice">Nenhuma devolução encontrada até o momento.</p>
                   ) : (
-                    devolucoes.slice(0, 5).map((item) => (
+                    devolucoesPeriodo.slice(0, 5).map((item) => (
                       <article className="return-row" key={item.id}>
                         <div className="return-main">
                           <strong>{item.codigo_rastreio}</strong>
@@ -1879,6 +1922,8 @@ function App() {
                   </select>
                 </div>
 
+                <FiltroPeriodo periodo={periodos[paginaAtual]} onChange={(periodo) => alterarPeriodo(paginaAtual, periodo)} />
+
                 {listaExibida.length === 0 ? (
                   <p className="notice">
                     Nenhuma devolução encontrada com os filtros selecionados.
@@ -1981,6 +2026,10 @@ function App() {
                   >
                     {atualizando ? 'Atualizando...' : '↻ Atualizar dados'}
                   </button>
+                </section>
+
+                <section className="content-panel">
+                  <FiltroPeriodo periodo={periodos.relatorios} onChange={(periodo) => alterarPeriodo('relatorios', periodo)} />
                 </section>
 
                 <section className="dashboard-cards">
