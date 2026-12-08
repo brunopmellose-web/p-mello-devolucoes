@@ -244,6 +244,9 @@ function App() {
   const [recebendoId, setRecebendoId] = useState(null)
   const [rejeitandoId, setRejeitandoId] = useState(null)
   const [alterandoStatusId, setAlterandoStatusId] = useState(null)
+  const [editarCidadeUsuario, setEditarCidadeUsuario] = useState(null)
+  const [novaCidadeUsuario, setNovaCidadeUsuario] = useState('')
+  const [salvandoCidadeUsuario, setSalvandoCidadeUsuario] = useState(false)
   const [contaSuspensa, setContaSuspensa] = useState(false)
 
   // CAMPOS DO PACOTE QUE ESTÁ SENDO ADICIONADO À TAREFA
@@ -878,6 +881,22 @@ function App() {
     } finally {
       setRejeitandoId(null)
     }
+  }
+
+  async function salvarCidadeUsuario() {
+    if (perfil?.perfil !== 'admin' || !editarCidadeUsuario || salvandoCidadeUsuario) return
+    const destino = cidades.find(c => String(c.id) === novaCidadeUsuario)
+    if (!destino || String(editarCidadeUsuario.cidade_id) === novaCidadeUsuario) return
+    if (!window.confirm('Confirma alterar a cidade de '+editarCidadeUsuario.nome+' para '+destino.nome+'?')) return
+    setErro(''); setSucesso(''); setSalvandoCidadeUsuario(true)
+    try {
+      const {error} = await supabase.rpc('alterar_cidade_entregador', {p_usuario_id:editarCidadeUsuario.id,p_cidade_id:destino.id})
+      if (error) {setErro(error.message);return}
+      setEditarCidadeUsuario(null);setNovaCidadeUsuario('')
+      setSucesso('Cidade do entregador atualizada com sucesso!')
+      await carregarUsuarios()
+    } catch (e) {setErro(e.message || 'Não foi possível alterar a cidade.')}
+    finally {setSalvandoCidadeUsuario(false)}
   }
 
   async function alterarStatusUsuario(item) {
@@ -2364,6 +2383,18 @@ function App() {
                       )}
                     </div>
 
+                    {ehAdmin && editarCidadeUsuario && <section style={{background:'#252a30',padding:18,borderRadius:12,marginBottom:16,border:'1px solid #555'}}>
+                      <h3>Alterar cidade do entregador</h3>
+                      <p><strong>{editarCidadeUsuario.nome}</strong></p>
+                      <p>Cidade atual: {nomeCidadeUsuario(editarCidadeUsuario)}</p>
+                      <label htmlFor="novaCidadeUsuario">Nova cidade</label>
+                      <select id="novaCidadeUsuario" value={novaCidadeUsuario} disabled={salvandoCidadeUsuario} onChange={e => setNovaCidadeUsuario(e.target.value)}>
+                        <option value="">Selecione a cidade</option>
+                        {cidades.filter(c => String(c.id) !== String(editarCidadeUsuario.cidade_id)).map(c => <option key={c.id} value={String(c.id)}>{c.nome}</option>)}
+                      </select>
+                      {novaCidadeUsuario && <p style={{color:'#ffd400'}}>{nomeCidadeUsuario(editarCidadeUsuario)} → {cidades.find(c => String(c.id)===novaCidadeUsuario)?.nome}</p>}
+                      <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}><button type="button" className="login-button" disabled={!novaCidadeUsuario || salvandoCidadeUsuario} onClick={salvarCidadeUsuario}>{salvandoCidadeUsuario?'Salvando...':'Salvar alteração'}</button><button type="button" className="refresh-button" disabled={salvandoCidadeUsuario} onClick={() => {setEditarCidadeUsuario(null);setNovaCidadeUsuario('')}}>Cancelar</button></div>
+                    </section>}
                     {usuariosFiltrados.length === 0 ? (
                       <p className="notice">
                         Nenhum usuário encontrado com esses filtros. Se houver erro de permissão, confira as políticas de leitura da tabela profiles no Supabase.
@@ -2384,7 +2415,7 @@ function App() {
                                 <td style={{padding:10}}>{perfilTexto}</td>
                                 <td style={{padding:10,color:pendente?'#ffd400':item.ativo?'#22c55e':'#ff7777',whiteSpace:'nowrap'}}>● {situacao}</td>
                                 <td style={{padding:10,color:'#aaa'}}>{formatarData(item.criado_em)}</td>
-                                <td style={{padding:10}}>{ehAdmin && item.id !== usuario.id && !pendente ? <details><summary aria-label={'Ações de '+item.nome} style={{cursor:'pointer',fontSize:20,listStyle:'none'}}>⋮</summary><button type="button" className="refresh-button" disabled={alterandoStatusId !== null} onClick={() => alterarStatusUsuario(item)} style={{color:item.ativo?'#ff7777':'#ffd400',whiteSpace:'nowrap'}}>{alterandoStatusId === item.id ? 'Processando...' : item.ativo ? 'Suspender conta' : 'Ativar conta'}</button></details> : '—'}</td>
+                                <td style={{padding:10}}>{ehAdmin && item.id !== usuario.id && !pendente ? <details><summary aria-label={'Ações de '+item.nome} style={{cursor:'pointer',fontSize:20,listStyle:'none'}}>⋮</summary>{item.perfil === 'entregador' && <button type="button" className="refresh-button" onClick={() => {setEditarCidadeUsuario(item);setNovaCidadeUsuario('')}} style={{color:'#ffd400',whiteSpace:'nowrap',display:'block',marginBottom:8}}>Alterar cidade</button>}<button type="button" className="refresh-button" disabled={alterandoStatusId !== null} onClick={() => alterarStatusUsuario(item)} style={{color:item.ativo?'#ff7777':'#ffd400',whiteSpace:'nowrap'}}>{alterandoStatusId === item.id ? 'Processando...' : item.ativo ? 'Suspender conta' : 'Ativar conta'}</button></details> : '—'}</td>
                               </tr>
                             })}</tbody>
                           </table>
