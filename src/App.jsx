@@ -247,6 +247,7 @@ function App() {
   const [codigo, setCodigo] = useState('')
   const [motivo, setMotivo] = useState('')
   const [ocorrencias, setOcorrencias] = useState('')
+  const [cidadeDestino, setCidadeDestino] = useState('')
   const [detalhes, setDetalhes] = useState('')
 
   // PACOTES QUE FORMARÃO A TAREFA
@@ -456,6 +457,7 @@ function App() {
         motivo,
         detalhes_motivo,
         quantidade_ocorrencias,
+        cidade_destino_id,
         status,
         criado_em,
         recebido_por,
@@ -921,6 +923,10 @@ function App() {
       return
     }
 
+    if (motivo === 'Erro de triagem - Cidade errada' && (!cidadeDestino || String(perfil.cidade_id) === cidadeDestino || !cidades.some(c => String(c.id) === cidadeDestino))) {
+      setErro('Selecione a cidade correta de destino, diferente da sua cidade.')
+      return
+    }
     if (!Number.isInteger(Number(ocorrencias)) || Number(ocorrencias) < minimoOcorrencias(motivo) || Number(ocorrencias) > 2147483647) {
       setErro(`Informe pelo menos ${minimoOcorrencias(motivo)} ocorrência(s) válida(s) para este pacote.`)
       return
@@ -953,12 +959,14 @@ function App() {
         motivo,
         detalhes_motivo: motivo === 'Outro' ? detalhes.trim() : null,
         quantidade_ocorrencias: Number(ocorrencias),
+        cidade_destino_id: motivo === 'Erro de triagem - Cidade errada' ? cidadeDestino : null,
       },
     ])
 
     setCodigo('')
     setMotivo('')
     setOcorrencias('')
+    setCidadeDestino('')
     setDetalhes('')
     setSucesso('Pacote adicionado à tarefa. Você pode incluir outros pacotes.')
   }
@@ -989,7 +997,11 @@ function App() {
         return
       }
 
-      if (!Number.isInteger(Number(ocorrencias)) || Number(ocorrencias) < minimoOcorrencias(motivo) || Number(ocorrencias) > 2147483647) {
+      if (motivo === 'Erro de triagem - Cidade errada' && (!cidadeDestino || String(perfil.cidade_id) === cidadeDestino || !cidades.some(c => String(c.id) === cidadeDestino))) {
+      setErro('Selecione a cidade correta de destino, diferente da sua cidade.')
+      return
+    }
+    if (!Number.isInteger(Number(ocorrencias)) || Number(ocorrencias) < minimoOcorrencias(motivo) || Number(ocorrencias) > 2147483647) {
       setErro(`Informe pelo menos ${minimoOcorrencias(motivo)} ocorrência(s) válida(s) para este pacote.`)
       return
     }
@@ -1019,6 +1031,7 @@ function App() {
         motivo,
         detalhes_motivo: motivo === 'Outro' ? detalhes.trim() : null,
         quantidade_ocorrencias: Number(ocorrencias),
+        cidade_destino_id: motivo === 'Erro de triagem - Cidade errada' ? cidadeDestino : null,
       })
     }
 
@@ -1062,6 +1075,7 @@ function App() {
       setCodigo('')
       setMotivo('')
     setOcorrencias('')
+    setCidadeDestino('')
       setDetalhes('')
 
       setSucesso(
@@ -1562,7 +1576,7 @@ function App() {
                           <span>
                             {nomesCidades[item.cidade_id] || 'Cidade não identificada'}
                             {' · '}
-                            {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}
+                            {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}{item.cidade_destino_id && ` — Destino: ${cidades.find(c => String(c.id) === String(item.cidade_destino_id))?.nome || item.cidade_destino_id}`}
                           </span>
                           {item.tarefa_id && (
                             <small>
@@ -1741,7 +1755,7 @@ function App() {
                   <select
                     id="motivo"
                     value={motivo}
-                    onChange={(e) => setMotivo(e.target.value)}
+                    onChange={(e) => { setMotivo(e.target.value); setOcorrencias(''); setCidadeDestino('') }}
                   >
                     <option value="">Selecione o motivo</option>
                     {motivos.map((item) => (
@@ -1749,9 +1763,22 @@ function App() {
                     ))}
                   </select>
 
-                  <label htmlFor="ocorrencias">Quantidade de ocorrências</label>
-                  <input id="ocorrencias" type="number" min="1" max="2147483647" step="1" value={ocorrencias} onChange={(e) => setOcorrencias(e.target.value)} placeholder="Informe a quantidade" />
-                  {motivo && <p role="status" style={{ color: Number.isInteger(Number(ocorrencias)) && Number(ocorrencias) >= minimoOcorrencias(motivo) && Number(ocorrencias) <= 2147483647 ? '#22c55e' : '#ffd400' }}>{ocorrencias || 0} de {minimoOcorrencias(motivo)} ocorrências — {Number.isInteger(Number(ocorrencias)) && Number(ocorrencias) >= minimoOcorrencias(motivo) && Number(ocorrencias) <= 2147483647 ? 'Pacote apto para devolução' : 'Devolução não permitida'}</p>}
+                  {motivo === 'Erro de triagem - Cidade errada' && (
+                    <>
+                      <label htmlFor="cidadeDestino">Cidade correta de destino</label>
+                      <select id="cidadeDestino" value={cidadeDestino} onChange={e => setCidadeDestino(e.target.value)}>
+                        <option value="">Selecione a cidade</option>
+                        {cidades.filter(c => String(c.id) !== String(perfil.cidade_id)).map(c => <option key={c.id} value={String(c.id)}>{c.nome}</option>)}
+                      </select>
+                    </>
+                  )}
+                  <label>Quantidade de ocorrências</label>
+                  <div role="group" aria-label="Quantidade de ocorrências" style={{display:'flex',gap:12,margin:'8px 0'}}>
+                    {[1,2,3].map(n => <button key={n} type="button" aria-pressed={Number(ocorrencias) === n} onClick={() => setOcorrencias(String(n))} style={{flex:1,padding:12,borderRadius:10,border:'1px solid #555',background:Number(ocorrencias)===n?'#ffd400':'#242424',color:Number(ocorrencias)===n?'#111':'#fff'}}>{n}ª</button>)}
+                  </div>
+                  {motivo && <div style={{display:'flex',gap:8,margin:'12px 0'}}>{Array.from({length:minimoOcorrencias(motivo)},(_,i) => <span key={i} style={{flex:1,height:7,borderRadius:8,background:Number(ocorrencias)>i?'#ffd400':'#444'}} />)}</div>}
+                  {motivo === 'Erro de triagem - Cidade errada' && <div style={{background:'#252525',padding:14,borderRadius:10,margin:'12px 0'}}><small>Encaminhamento incorreto</small><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',marginTop:8}}><span>Cidade que recebeu<br/><strong>{cidades.find(c => String(c.id)===String(perfil.cidade_id))?.nome || 'Não informada'}</strong></span><strong style={{color:'#ffd400'}}>→</strong><span>Destino correto<br/><strong style={{color:'#ffd400'}}>{cidades.find(c => String(c.id)===cidadeDestino)?.nome || 'Selecione a cidade'}</strong></span></div></div>}
+                  {motivo && <p role="status" style={{color:Number(ocorrencias)>=minimoOcorrencias(motivo)&&(motivo!=='Erro de triagem - Cidade errada'||cidadeDestino)?'#22c55e':'#ffd400'}}>{Number(ocorrencias)<minimoOcorrencias(motivo)?(ocorrencias||0)+' de '+minimoOcorrencias(motivo)+' ocorrências — devolução não permitida':motivo==='Erro de triagem - Cidade errada'&&!cidadeDestino?'Informe a cidade correta.':'✓ Pacote apto para devolução.'}</p>}
                   {motivo === 'Outro' && (
                     <>
                       <label htmlFor="detalhes">Descreva o motivo</label>
@@ -1768,7 +1795,7 @@ function App() {
                     type="button"
                     className="refresh-button"
                     onClick={adicionarPacoteTarefa}
-                    disabled={enviando}
+                    disabled={enviando || !codigo.trim() || !motivo || Number(ocorrencias) < minimoOcorrencias(motivo) || (motivo === 'Erro de triagem - Cidade errada' && !cidadeDestino)}
                     style={{ width: '100%', marginTop: '12px' }}
                   >
                     + Adicionar pacote à tarefa
@@ -1822,7 +1849,7 @@ function App() {
                             <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>
                               {item.codigo_rastreio}
                             </strong>
-                            <small style={{ color: '#aaa' }}>{item.motivo} — {item.quantidade_ocorrencias} ocorrência(s)</small>
+                            <small style={{ color: '#aaa' }}>{item.motivo} — {item.quantidade_ocorrencias} ocorrência(s){item.cidade_destino_id && ` — Destino: ${cidades.find(c => String(c.id) === String(item.cidade_destino_id))?.nome || item.cidade_destino_id}`}</small>
                             {item.detalhes_motivo && (
                               <small style={{ display: 'block', color: '#aaa' }}>
                                 {item.detalhes_motivo}
@@ -1996,7 +2023,7 @@ function App() {
                         </span>
                         <span>
                           <small>Motivo</small>
-                          {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}
+                          {item.motivo} — Ocorrências: {item.quantidade_ocorrencias ?? 'Não informada'}{item.cidade_destino_id && ` — Destino: ${cidades.find(c => String(c.id) === String(item.cidade_destino_id))?.nome || item.cidade_destino_id}`}
                         </span>
                         <span>
                           <small>Registrado em</small>
