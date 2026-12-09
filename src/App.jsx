@@ -696,6 +696,11 @@ function App() {
       return
     }
 
+    if (!/[a-zA-Z]/.test(senha) || !/[0-9]/.test(senha)) {
+      setErro('A senha deve conter pelo menos uma letra e um número.')
+      return
+    }
+
     if (!cidadeCadastro) {
       setErro('Selecione a cidade onde você mora ou presta serviço.')
       return
@@ -719,9 +724,13 @@ function App() {
 
     if (error) {
       setErro(
-        error.message.toLowerCase().includes('already registered')
-          ? 'Este e-mail já possui cadastro. Tente entrar ou recuperar a senha.'
-          : 'Não foi possível criar a conta. Confira os dados e tente novamente.'
+        error.code === 'over_email_send_rate_limit' || error.status === 429
+          ? 'Limite temporário de envio atingido. Aguarde e tente novamente mais tarde.'
+          : error.code === 'weak_password' || /password/i.test(error.message)
+            ? 'Crie uma senha com pelo menos 8 caracteres, incluindo letras e números.'
+            : error.message.toLowerCase().includes('already registered')
+              ? 'Este e-mail já possui cadastro. Tente entrar ou recuperar a senha.'
+              : 'Não foi possível criar a conta. Confira os dados e tente novamente.'
       )
       return
     }
@@ -734,7 +743,7 @@ function App() {
     setNome('')
     setCidadeCadastro('')
     setModo('login')
-    setSucesso('Solicitação enviada! Confirme seu e-mail, se solicitado, e aguarde a aprovação.')
+    setSucesso('Solicitação enviada! Confira sua caixa de entrada e o spam, confirme seu e-mail e aguarde a aprovação da equipe responsável.')
   }
 
   async function recuperarSenha(evento) {
@@ -2611,6 +2620,7 @@ function App() {
               />
 
               <label htmlFor="senha">Criar senha</label>
+              <p style={{ fontSize: '0.85rem', color: '#aaa', margin: '4px 0 10px' }}>Use pelo menos 8 caracteres, incluindo letras e números.</p>
               <input
                 id="senha"
                 type="password"
