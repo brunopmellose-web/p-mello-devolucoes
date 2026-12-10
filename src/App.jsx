@@ -220,7 +220,12 @@ function App() {
   const [carregando, setCarregando] = useState(true)
   const [atualizando, setAtualizando] = useState(false)
   const [enviando, setEnviando] = useState(false)
-  const [erro, setErro] = useState('')
+  const [erro, setErro] = useState(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const query = new URLSearchParams(window.location.search)
+    return [params, query].some(p => p.get('error_code') === 'otp_expired')
+      ? 'O link de confirmação expirou. Informe seu e-mail e solicite um novo link.' : ''
+  })
   const [sucesso, setSucesso] = useState('')
   const [modo, setModo] = useState('login')
 
@@ -680,9 +685,43 @@ function App() {
     setEnviando(false)
 
     if (error) {
-      setErro('Não foi possível entrar. Confira o e-mail, a senha e a confirmação do e-mail.')
+      setErro(error.code === 'email_not_confirmed'
+        ? 'Seu e-mail ainda não foi confirmado. Solicite um novo link abaixo e confira a caixa de entrada e o spam.'
+        : error.code === 'invalid_credentials'
+          ? 'E-mail ou senha incorretos. Confira os dados ou use Esqueci minha senha.'
+          : error.status === 429
+            ? 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
+            : 'Não foi possível entrar. Tente novamente mais tarde.')
     } else {
       setSenha('')
+    }
+  }
+
+  async function reenviarConfirmacao() {
+    setErro('')
+    setSucesso('')
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErro('Informe um e-mail válido para receber a confirmação.')
+      return
+    }
+    setEnviando(true)
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin },
+      })
+      if (error) {
+        setErro(error.status === 429 || error.code === 'over_email_send_rate_limit'
+          ? 'Limite de envio atingido. Aguarde antes de solicitar outro link.'
+          : 'Não foi possível reenviar a confirmação. Tente novamente mais tarde.')
+        return
+      }
+      setSucesso('Se houver confirmação pendente, você receberá um novo link. Confira a caixa de entrada e o spam e use o e-mail mais recente.')
+    } catch {
+      setErro('Falha de conexão. Tente novamente.')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -2534,7 +2573,10 @@ function App() {
               {sucesso && <p className="success-message">{sucesso}</p>}
 
               <button className="login-button" type="submit" disabled={enviando}>
-                {enviando ? 'Entrando...' : 'Entrar'}
+                {enviando ? 'Aguarde...' : 'Entrar'}
+              </button>
+              <button className="logout" type="button" disabled={enviando} onClick={reenviarConfirmacao} style={{ width: '100%', marginTop: '12px' }}>
+                Reenviar e-mail de confirmação
               </button>
             </form>
 
