@@ -2523,6 +2523,9 @@ function App() {
         {modo === 'login' && (
           <>
             <h3>Entrar no sistema</h3>
+            <p className="notice" style={{ textAlign: 'center', lineHeight: 1.5 }}>
+              <strong style={{ color: '#ffd400' }}>Primeiro acesso?</strong> Confirme seu e-mail pelo link recebido após o cadastro e aguarde a aprovação da equipe responsável. Confira também a pasta de spam. Se o link expirou ou não chegou, informe seu e-mail e clique em Reenviar e-mail de confirmação.
+            </p>
             <form onSubmit={entrar}>
               <label htmlFor="email">E-mail</label>
               <input
@@ -2598,7 +2601,7 @@ function App() {
           <>
             <h3>Solicitar acesso</h3>
             <p className="notice">
-              Preencha seus dados. O acesso à operação depende da aprovação da equipe responsável.
+              Preencha seus dados. Após solicitar o cadastro, confirme seu e-mail pelo link enviado à sua caixa de entrada (confira também o spam). O acesso à operação depende da confirmação do e-mail e da aprovação da equipe responsável.
             </p>
 
             <form onSubmit={cadastrar}>
